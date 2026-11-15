@@ -1,0 +1,37 @@
+{
+  "numeric_type": "float64 (Java double)",
+  "input_values": "uniform [0, 1), java.util.Random, seed 42 + n (A) and 4242 + n (B), same as Assignments 2 and 3",
+  "tile_size": 64,
+  "framework": "Hazelcast 5.7.0 (open source), members started as separate Java processes on 127.0.0.1",
+
+  "warmup_runs": 3,
+  "warmup_runs_small_sizes": {"512": 30, "1024": 10},
+  "measured_runs": 5,
+  "time_budget_seconds_per_configuration": 1200,
+  "memory_budget_mb": 20480,
+
+  "java_options": ["-Xmx8g", "-XX:ParallelGCThreads=1", "-XX:ConcGCThreads=1"],
+  "worker_java_options": ["-Xmx6g", "-XX:ParallelGCThreads=1", "-XX:ConcGCThreads=1",
+                          "--add-modules", "java.se", "--add-exports", "java.base/jdk.internal.ref=ALL-UNNAMED",
+                          "--add-opens", "java.base/java.lang=ALL-UNNAMED", "--add-opens", "java.base/sun.nio.ch=ALL-UNNAMED",
+                          "--add-opens", "java.management/sun.management=ALL-UNNAMED",
+                          "--add-opens", "jdk.management/com.sun.management.internal=ALL-UNNAMED"],
+  "driver_java_options": ["-Xmx8g", "-XX:ParallelGCThreads=1", "-XX:ConcGCThreads=1",
+                          "--add-modules", "java.se", "--add-exports", "java.base/jdk.internal.ref=ALL-UNNAMED",
+                          "--add-opens", "java.base/java.lang=ALL-UNNAMED", "--add-opens", "java.base/sun.nio.ch=ALL-UNNAMED",
+                          "--add-opens", "java.management/sun.management=ALL-UNNAMED",
+                          "--add-opens", "jdk.management/com.sun.management.internal=ALL-UNNAMED"],
+
+  "sizes": [512, 1024, 2048, 4096, 8192],
+  "workers": [1, 2, 4, 6, 8, 12],
+  "baseline": {
+    "ijk_max_n": 2048,
+    "parallel_threads": [2, 4, 6, 8, 12]
+  },
+
+  "quick": {
+    "sizes": [256, 512],
+    "workers": [1, 2],
+    "parallel_threads": [2]
+  }
+}

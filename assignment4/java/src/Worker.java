@@ -3,7 +3,7 @@ import com.hazelcast.core.HazelcastInstance;
 
 /**
  * One worker: a Hazelcast member in its own Java process. It stores its part of the distributed map
- * and runs the tasks it receives. It stops when the driver shuts the cluster down.
+ * and runs the tasks it receives. It runs until the benchmark script stops its process.
  *
  * Usage: java Worker CLUSTER_NAME
  */

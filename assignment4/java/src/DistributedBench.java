@@ -7,7 +7,7 @@ import java.util.Locale;
 
 /**
  * The driver: connects to a running cluster of workers and measures ONE configuration (size n, w workers):
- * warm-up runs (not counted), then measured runs. At the end it shuts the whole cluster down.
+ * warm-up runs (not counted), then measured runs. The script that started the workers stops them after it.
  *
  * Usage: java DistributedBench CLUSTER_NAME N WORKERS WARMUP REPS OUT.csv
  *
@@ -70,7 +70,7 @@ public final class DistributedBench {
                 out.flush();
             }
         }
-        client.getCluster().shutdown();                      // stops every worker
-        client.shutdown();
+        client.shutdown();                                   // the script that started the workers stops them
+        System.exit(0);
     }
 }
