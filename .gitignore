@@ -62,3 +62,14 @@ assignment3/report/*.py
 assignment3/ENTREGA_FINAL/
 assignment3/results_quick/
 assignment3/figures_quick/
+
+# Assignment 4: the Hazelcast jar (build.py downloads it), per-configuration CSVs and logs, report sources
+assignment4/lib/
+assignment4/results/raw/times_*.csv
+assignment4/results/raw/log_*.txt
+assignment4/results/full_run_log.txt
+assignment4/report/*.docx
+assignment4/report/*.py
+assignment4/ENTREGA_FINAL/
+assignment4/results_quick/
+assignment4/figures_quick/
