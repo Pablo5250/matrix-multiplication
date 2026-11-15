@@ -19,6 +19,12 @@ import java.util.concurrent.Callable;
  */
 public final class BandTask implements Callable<BandResult>, DataSerializable, HazelcastInstanceAware {
 
+    /**
+     * Bands of B read per getAll call. Reading all of B in one call keeps the whole of B twice in the worker for a
+     * moment (the bytes that arrived and the rows made from them); in batches only one batch is kept twice.
+     */
+    static final int FETCH_BATCH = 16;
+
     private String bMapName;
     private int n;
     private int size;
@@ -44,14 +50,17 @@ public final class BandTask implements Callable<BandResult>, DataSerializable, H
     public BandResult call() {
         long t0 = System.nanoTime();
         IMap<Integer, Band> bMap = hz.getMap(bMapName);
-        Set<Integer> keys = new HashSet<>();
-        for (int k = 0; k * size < n; k++) {
-            keys.add(k);
-        }
         double[][] b = new double[n][];
-        for (Map.Entry<Integer, Band> e : bMap.getAll(keys).entrySet()) {
-            Band band = e.getValue();
-            System.arraycopy(band.rows, 0, b, band.rowStart, band.rows.length);
+        int bands = (n + size - 1) / size;
+        for (int first = 0; first < bands; first += FETCH_BATCH) {   // a few bands at a time, see FETCH_BATCH
+            Set<Integer> keys = new HashSet<>();
+            for (int k = first; k < Math.min(first + FETCH_BATCH, bands); k++) {
+                keys.add(k);
+            }
+            for (Map.Entry<Integer, Band> e : bMap.getAll(keys).entrySet()) {
+                Band band = e.getValue();
+                System.arraycopy(band.rows, 0, b, band.rowStart, band.rows.length);
+            }
         }
         long t1 = System.nanoTime();
 

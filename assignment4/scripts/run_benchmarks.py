@@ -15,9 +15,12 @@ Budgets are declared in config.json before running: a configuration whose predic
 at the previous size x (n / previous n)^3) is over the budget is not started ("skipped_predicted_over_budget");
 a running one that goes over is killed ("timeout" or "memory_limit"). No times are invented.
 
-Usage: python run_benchmarks.py [--quick]
+Usage: python run_benchmarks.py [--quick] [--distributed-only]
+  --distributed-only  run only the distributed configurations again and keep the baseline measurements (rows of
+                      runs.csv and times_*_p*.csv files) of the previous run
 """
 import csv
+import math
 import os
 import statistics
 import subprocess
@@ -86,7 +89,19 @@ def run_baseline(cfg, method, n, p, warmup, reps, out_csv, log_path, budget, mem
     return status, {"wall_s": time.monotonic() - t0, "cpu_s": main.cpu, "driver_peak_bytes": main.peak}
 
 
+def worker_heap_mb(cfg, n, w):
+    """Heap limit (-Xmx) of each worker, from the data it keeps (rule in config.json). Without a limit that fits
+    the data, every worker JVM lets its heap grow with garbage up to the limit, and many workers together use
+    much more memory than they need."""
+    h = cfg["worker_heap"]
+    data_mb = 8 * n * n * (1 + 3 / w) / 2 ** 20
+    return max(h["min_mb"], math.ceil(h["factor"] * data_mb / h["round_mb"]) * h["round_mb"])
+
+
 def run_distributed(cfg, n, w, warmup, reps, out_csv, log_path, budget, mem_budget):
+    heap = worker_heap_mb(cfg, n, w)
+    worker_cmd = java_command(cfg, "Worker", "worker_java_options")
+    worker_cmd.insert(1, f"-Xmx{heap}m")
     cluster = f"mm-{n}-{w}-{os.getpid()}-{int(time.time())}"
     t0 = time.monotonic()
     log = open(log_path, "w", encoding="utf-8")
@@ -102,7 +117,7 @@ def run_distributed(cfg, n, w, warmup, reps, out_csv, log_path, budget, mem_budg
 
     workers = []
     for i in range(w):
-        popen = subprocess.Popen(java_command(cfg, "Worker", "worker_java_options") + [cluster],
+        popen = subprocess.Popen(worker_cmd + [cluster],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         threading.Thread(target=pump, args=(popen, f"worker{i}"), daemon=True).start()
         workers.append(Watched(popen))
@@ -110,7 +125,7 @@ def run_distributed(cfg, n, w, warmup, reps, out_csv, log_path, budget, mem_budg
         if not ready.acquire(timeout=120):
             kill_all(workers)
             log.close()
-            return "error_workers_not_ready", {}
+            return "error_workers_not_ready", {"worker_heap_mb": heap}
     setup_s = time.monotonic() - t0
 
     cmd = java_command(cfg, "DistributedBench", "driver_java_options") + [cluster, str(n), str(w), str(warmup),
@@ -127,7 +142,7 @@ def run_distributed(cfg, n, w, warmup, reps, out_csv, log_path, budget, mem_budg
     log.close()
     peaks = [wk.peak for wk in workers]
     return status, {
-        "setup_s": setup_s, "wall_s": time.monotonic() - t1,
+        "worker_heap_mb": heap, "setup_s": setup_s, "wall_s": time.monotonic() - t1,
         "cpu_s": driver.cpu + sum(wk.cpu for wk in workers),
         "driver_peak_bytes": driver.peak, "worker_peak_max_bytes": max(peaks),
         "worker_peak_mean_bytes": int(statistics.mean(peaks)), "total_peak_bytes": driver.peak + sum(peaks),
@@ -150,12 +165,13 @@ def configurations(cfg, n, quick):
 
 FIELDS = ["experiment", "method", "n", "threads", "workers", "status", "warmup_runs", "measured_runs", "setup_s",
           "wall_s", "cpu_s", "predicted_total_s", "driver_peak_bytes", "worker_peak_max_bytes",
-          "worker_peak_mean_bytes", "total_peak_bytes", "worker_threads_max", "memory_metric", "time_budget_s",
+          "worker_peak_mean_bytes", "total_peak_bytes", "worker_threads_max", "worker_heap_mb", "memory_metric", "time_budget_s",
           "memory_budget_mb"]
 
 
 def main():
     quick = "--quick" in sys.argv
+    distributed_only = "--distributed-only" in sys.argv
     cfg = load_config()
     reps = cfg["measured_runs"]
     budget = cfg["time_budget_seconds_per_configuration"]
@@ -165,6 +181,12 @@ def main():
 
     runs, base_files, dist_files = [], [], []
     previous, stopped = {}, set()
+    kept = {}
+    if distributed_only:                         # baseline rows of the previous run, by (method, n, threads)
+        with open(RAW_DIR / "runs.csv", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if r["experiment"] == "baseline":
+                    kept[(r["method"], int(r["n"]), int(r["threads"]))] = r
     for n in sizes:
         warmup = cfg["warmup_runs_small_sizes"].get(str(n), cfg["warmup_runs"])   # short runs need more warm-up
         for experiment, method, k in configurations(cfg, n, quick):
@@ -178,6 +200,13 @@ def main():
                 row["predicted_total_s"] = f"{pred:.1f}"
                 if pred > budget:
                     stopped.add(key)
+            if experiment == "baseline" and distributed_only:
+                old = kept[(method, n, k)]
+                runs.append({f: old.get(f, "") for f in FIELDS})
+                old_csv = RAW_DIR / f"times_{method}_n{n}_p{k}.csv"
+                if old_csv.exists() and old["status"] in ("ok", "timeout", "memory_limit"):
+                    base_files.append(old_csv)
+                continue
             label = f"{method:11s} n={n:5d} {'workers' if experiment == 'distributed' else 'threads'}={k:2d}"
             if key in stopped:
                 row["status"] = "skipped_predicted_over_budget"
@@ -221,7 +250,9 @@ def main():
             header_written = False
             for path in files:
                 with open(path, encoding="utf-8") as f:
-                    header = next(f)
+                    header = next(f, None)
+                    if header is None:                   # killed before it wrote anything
+                        continue
                     if not header_written:
                         out.write(header)
                         header_written = True

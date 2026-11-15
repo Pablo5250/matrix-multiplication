@@ -67,7 +67,8 @@ assignment3/figures_quick/
 assignment4/lib/
 assignment4/results/raw/times_*.csv
 assignment4/results/raw/log_*.txt
-assignment4/results/full_run_log.txt
+assignment4/results/full_run_log*.txt
+assignment4/full_run_log.tmp
 assignment4/report/*.docx
 assignment4/report/*.py
 assignment4/ENTREGA_FINAL/

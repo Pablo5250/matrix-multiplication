@@ -94,6 +94,12 @@ public final class Tests {
                             same(DistributedMultiply.multiply(client, a, b, block, ph), DenseMultiply.ijk(a, b)));
                 }
                 check("distributed: every worker got a task" + tag, ph.workersUsed == w);
+                // bands of 8 rows: B has 33 bands, more than one batch of reads (BandTask.FETCH_BATCH)
+                double[][] a8 = DenseMultiply.random(257, 3001);
+                double[][] b8 = DenseMultiply.random(257, 3002);
+                check("distributed = ijk with B read in several batches (n=257, bands of 8)" + tag,
+                        (257 + 7) / 8 > BandTask.FETCH_BATCH
+                        && same(DistributedMultiply.multiply(client, a8, b8, 8, ph), DenseMultiply.ijk(a8, b8)));
             }
 
             // Repeats: the result must never change from one run to another
