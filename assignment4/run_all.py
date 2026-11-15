@@ -1,5 +1,5 @@
 """Run the whole study in order. Usage:
-    python run_all.py            full study (about 1 hour 45 minutes)
+    python run_all.py            full study (about 2 hours)
     python run_all.py --quick    quick check with small sizes (about 1 minute)
 """
 import subprocess
